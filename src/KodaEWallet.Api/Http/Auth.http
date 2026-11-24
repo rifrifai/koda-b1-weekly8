@@ -1,0 +1,74 @@
+@host = http://localhost:5129
+@api = {{host}}/api/v1
+
+### register (role -> CUSTOMER, wallet Rp0)
+POST {{api}}/auth/register
+Content-Type: application/json
+
+{
+    "fullName": "Abdurrohman Rifai",
+    "userName": "codewithrifai",
+    "email": "rifaiabdurrohman8@gmail.com",
+    "phoneNumber": "081200000011",
+    "password": "{{$dotenv CUSTOMER_PASSWORD}}"
+}
+
+### duplicate register -> 409
+POST {{api}}/auth/register
+Content-Type: application/json
+
+{
+    "fullName": "Kevin Lagi",
+    "userName": "kevin",
+    "email": "kevin2@example.com",
+    "phoneNumber": "081200000012",
+    "password": "Kevin12345"
+}
+
+### register weak pswrd -> 400
+POST {{api}}/auth/register
+Content-Type: application/json
+
+{
+    "fullName": "Lemah",
+    "userName": "lemah",
+    "email": "lemah@example.com",
+    "phoneNumber": "081200000013",
+    "password": "abcdefgh"
+}
+
+### login
+POST {{api}}/auth/login
+Content-Type: application/json
+
+{ "identifier": "nadia", "password": "{{$dotenv CUSTOMER_PASSWORD}}" }
+
+### wrong psswrd -> 401
+POST {{api}}/auth/login
+Content-Type: application/json
+
+{ "identifier": "nadia", "password": "SalahTotal1" }
+
+### login as suspended (hendra) -> 403
+POST {{api}}/auth/login
+Content-Type: application/json
+
+{ "identifier": "hendra@example.com", "password": "{{$dotenv CUSTOMER_PASSWORD}}" }
+
+### forgot password but later on prod
+# POST {{api}}/auth/forgot-password
+# Content-Type: application/json
+
+# { "email": "rifaiabdurrohman8@gmail.com" }
+
+### Reset password (isi token dari langkah sebelumnya)
+# POST {{api}}/auth/reset-password
+# Content-Type: application/json
+
+# { "email": "nadia@example.com", "token": "TOKEN_DARI_FORGOT", "newPassword": "PasswordBaru123" }
+
+### Rate limit: jalankan 11x cepat -> request ke-11 mendapat 429
+POST {{api}}/auth/login
+Content-Type: application/json
+
+{ "identifier": "nadia", "password": "SalahTotal1" }

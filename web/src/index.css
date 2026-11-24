@@ -1,0 +1,20 @@
+@import "tailwindcss";
+
+@theme {
+  --color-brand: #0f6b61;
+  --color-brand-dark: #0b4f48;
+  --color-soft: #e9f2ef;
+  --color-page: #f5f7f6;
+  --color-ink: #1c2b2a;
+  --color-muted: #6b7a78;
+  --color-line: #e3e9e7;
+  --color-danger: #b3443f;
+  --color-danger-soft: #fbe6e4;
+  --font-sans: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+@layer base {
+  body {
+    @apply bg-page font-sans text-sm text-ink;
+  }
+}

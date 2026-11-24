@@ -1,0 +1,75 @@
+@host = http://localhost:5129
+@api = {{host}}/api/v1
+
+# @name login
+POST {{api}}/auth/login
+Content-Type: application/json
+
+{ "identifier": "nadia", "password": "{{$dotenv CUSTOMER_PASSWORD}}" }
+
+###
+@token = {{login.response.body.accessToken}}
+
+### Tanpa token -> 401
+GET {{api}}/wallets/me
+
+### Wallet sendiri
+GET {{api}}/wallets/me
+Authorization: Bearer {{token}}
+
+### Profil
+GET {{api}}/profile
+Authorization: Bearer {{token}}
+
+### Ubah password
+POST {{api}}/auth/change-password
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "currentPassword": "{{$dotenv CUSTOMER_PASSWORD}}", "newPassword": "PasswordBaru123" }
+
+### payment method
+GET {{api}}/payment-methods
+Authorization: Bearer {{token}}
+
+### topup req -> PENDING
+POST {{api}}/wallets/me/topups
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "amount": 100000, "paymentMethodCode": "QRIS", "description": "Top up melalui QRIS" }
+
+### confirm, id topup
+POST {{api}}/topups/1/confirm
+Authorization: Bearer {{token}}
+
+### Cari penerima
+GET {{api}}/wallets/recipient?query=bima
+Authorization: Bearer {{token}}
+
+### Transfer (id 2 = nadia, 3 = bima: WAL003). sender = pemilik token, no senderUserId in body
+POST {{api}}/transfers
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "receiverWalletNumber": "WAL003", "amount": 25000, "description": "Uji transfer" }
+
+### history me
+GET {{api}}/wallets/me/transactions?page=1&pageSize=5
+Authorization: Bearer {{token}}
+
+### mutations me
+GET {{api}}/wallets/me/mutations
+Authorization: Bearer {{token}}
+
+### CUSTOMER open endpoint ADMIN = 403
+GET {{api}}/users
+Authorization: Bearer {{token}}
+
+### Uji concurrency: konfirmasi request A dengan jeda 10 detik, lalu cepat konfirmasi top up B -> A mendapat 409
+POST {{api}}/topups/19/confirm?delayMs=10000
+Authorization: Bearer {{token}}
+
+### Request B: konfirmasi cepat tanpa jeda pada ID yang sama (14)
+POST {{api}}/topups/19/confirm
+Authorization: Bearer {{token}}

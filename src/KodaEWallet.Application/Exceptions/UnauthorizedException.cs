@@ -1,0 +1,7 @@
+using System;
+
+namespace KodaEWallet.Application.Exceptions;
+
+public sealed class UnauthorizedException(string message) : AppException(message, 401)
+{
+}

@@ -1,0 +1,43 @@
+@host = http://localhost:5129
+@api = {{host}}/api/v1
+
+# @name login
+POST {{api}}/auth/login
+Content-Type: application/json
+
+{ "identifier": "admin@kodawallet.com", "password": "{{$dotenv ADMIN_PASSWORD}}" }
+
+###
+@token = {{login.response.body.accessToken}}
+
+### id 1 = admin, 2 = nadia, 3 = bima, 4 = rina, 5 = hendra, 6 = dian
+
+### Summary
+GET {{api}}/users/summary
+Authorization: Bearer {{token}}
+
+### List users (search, filter, pagination)
+GET {{api}}/users?search=na&status=ACTIVE&page=1&pageSize=10
+Authorization: Bearer {{token}}
+
+### Detail user
+GET {{api}}/users/3
+Authorization: Bearer {{token}}
+
+### (recorded in AuditLogs). SUSPENDED/ ACTIVE.
+PUT {{api}}/users/3/status
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "status": "ACTIVE" }
+
+### show audit log
+GET {{api}}/audit-logs
+Authorization: Bearer {{token}}
+
+### ADMIN -> wallet / transfer -> 403
+POST {{api}}/transfers
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "receiverWalletNumber": "WAL003", "amount": 1000 }

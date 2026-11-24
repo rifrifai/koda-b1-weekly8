@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/KodaEWallet.Api/KodaEWallet.Api.csproj" />
+    <Project Path="src/KodaEWallet.Application/KodaEWallet.Application.csproj" />
+    <Project Path="src/KodaEWallet.Domain/KodaEWallet.Domain.csproj" />
+    <Project Path="src/KodaEWallet.Infrastructure/KodaEWallet.Infrastructure.csproj" />
+  </Folder>
+</Solution>
