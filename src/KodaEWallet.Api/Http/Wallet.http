@@ -5,7 +5,7 @@
 POST {{api}}/auth/login
 Content-Type: application/json
 
-{ "identifier": "nadia", "password": "{{$dotenv CUSTOMER_PASSWORD}}" }
+{ "identifier": "hendra", "password": "{{$dotenv CUSTOMER_PASSWORD}}" }
 
 ###
 @token = {{login.response.body.accessToken}}
@@ -40,7 +40,7 @@ Content-Type: application/json
 { "amount": 100000, "paymentMethodCode": "QRIS", "description": "Top up melalui QRIS" }
 
 ### confirm, id topup
-POST {{api}}/topups/1/confirm
+POST {{api}}/topups/25/confirm
 Authorization: Bearer {{token}}
 
 ### Cari penerima
@@ -67,9 +67,9 @@ GET {{api}}/users
 Authorization: Bearer {{token}}
 
 ### Uji concurrency: konfirmasi request A dengan jeda 10 detik, lalu cepat konfirmasi top up B -> A mendapat 409
-POST {{api}}/topups/19/confirm?delayMs=10000
+POST {{api}}/topups/23/confirm?delayMs=10000
 Authorization: Bearer {{token}}
 
 ### Request B: konfirmasi cepat tanpa jeda pada ID yang sama (14)
-POST {{api}}/topups/19/confirm
+POST {{api}}/topups/23/confirm
 Authorization: Bearer {{token}}

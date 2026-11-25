@@ -143,7 +143,7 @@ app.UseExceptionHandler();
 if (app.Environment.IsDevelopment())
 {
 	app.MapOpenApi();
-	app.MapScalarApiReference(options => options.Title = "KodaWallet API");
+	app.MapScalarApiReference(options => options.Title = "KodaEWallet API");
 }
 else
 {
@@ -151,9 +151,9 @@ else
 }
 
 app.UseCors("ReactClient");
+app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
-app.UseRateLimiter();
 app.MapControllers();
 
 app.Run();
