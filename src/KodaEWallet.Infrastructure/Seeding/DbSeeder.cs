@@ -94,35 +94,49 @@ public static class DbSeeder
 		await TransferAsync(ids[2], ids[0], 120_000, "Patungan hadiah");
 		await TransferAsync(ids[1], ids[2], 50_000, "Bayar kas");
 
-		await walletService.RequestTopUpAsync(ids[4], new CreateTopUpRequest
+		var pendingTopUp = await walletService.RequestTopUpAsync(ids[4], new CreateTopUpRequest
 		{
 			Amount = 250_000,
 			PaymentMethodCode = "QRIS",
 			Description = "Top up melalui QRIS"
 		}, ct);
+		if (pendingTopUp.IsFailure)
+			throw new InvalidOperationException(pendingTopUp.Error.Message);
 
-		await userService.UpdateStatusAsync(admin.Id, ids[3], new UpdateUserStatusRequest { Status = UserStatus.Suspended }, ct);
+		var suspendResult = await userService.UpdateStatusAsync(admin.Id, ids[3], new UpdateUserStatusRequest { Status = UserStatus.Suspended }, ct);
+		if (suspendResult.IsFailure)
+			throw new InvalidOperationException(suspendResult.Error.Message);
 
 		async Task TopUpPaidAsync(long userId, decimal amount, string code, string methodName)
 		{
-			TopUpResponse request = await walletService.RequestTopUpAsync(userId, new CreateTopUpRequest
+			var request = await walletService.RequestTopUpAsync(userId, new CreateTopUpRequest
 			{
 				Amount = amount,
 				PaymentMethodCode = code,
 				Description = $"Top up melalui {methodName}"
 			}, ct);
-			await walletService.ConfirmTopUpAsync(userId, request.TopUpRequestId, 0, ct);
+			if (request.IsFailure)
+				throw new InvalidOperationException(request.Error.Message);
+
+			var confirm = await walletService.ConfirmTopUpAsync(userId, request.Value.TopUpRequestId, 0, ct);
+			if (confirm.IsFailure)
+				throw new InvalidOperationException(confirm.Error.Message);
 		}
 
 		async Task TransferAsync(long fromUserId, long toUserId, decimal amount, string description)
 		{
-			WalletResponse receiver = await walletService.GetWalletAsync(toUserId, ct);
-			await walletService.TransferAsync(fromUserId, new TransferRequest
+			var receiver = await walletService.GetWalletAsync(toUserId, ct);
+			if (receiver.IsFailure)
+				throw new InvalidOperationException(receiver.Error.Message);
+
+			var transfer = await walletService.TransferAsync(fromUserId, new TransferRequest
 			{
-				ReceiverWalletNumber = receiver.WalletNumber,
+				ReceiverWalletNumber = receiver.Value.WalletNumber,
 				Amount = amount,
 				Description = description
 			}, ct);
+			if (transfer.IsFailure)
+				throw new InvalidOperationException(transfer.Error.Message);
 		}
 	}
 }

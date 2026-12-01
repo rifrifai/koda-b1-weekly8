@@ -1,4 +1,5 @@
 using System;
+using KodaEWallet.Application.Abstractions;
 using KodaEWallet.Application.DTOs;
 using KodaEWallet.Application.DTOs.AuditLogs;
 using KodaEWallet.Application.Repositories;
@@ -8,34 +9,57 @@ using Microsoft.EntityFrameworkCore;
 
 namespace KodaEWallet.Infrastructure.Repositories;
 
-public sealed class AuditRepository(AppDbContext db) : IAuditRepository
+public sealed class AuditRepository(AppDbContext db, ICorrelationContext correlation) : IAuditRepository
 {
-	public void Add(AuditLog log) => db.AuditLogs.Add(log);
+	public void Add(AuditLog log)
+	{
+		if (!string.IsNullOrWhiteSpace(correlation.CorrelationId))
+		{
+			log.SetCorrelationId(correlation.CorrelationId);
+		}
+		db.AuditLogs.Add(log);
+	}
 
 	public async Task<PagedResponse<AuditLogResponse>> GetPageAsync(int page, int pageSize, CancellationToken ct)
 	{
-		IQueryable<AuditLog> query = db.AuditLogs.AsNoTracking();
+		int total = await db.AuditLogs.CountAsync(ct);
 
-		int total = await query.CountAsync(ct);
-
-		List<AuditLogResponse> items = await query
-			.OrderByDescending(a => a.CreatedAtUtc).ThenByDescending(a => a.Id)
+		var rows = await db.AuditLogs.AsNoTracking()
+			.OrderByDescending(a => a.CreatedAtUtc)
+			.ThenByDescending(a => a.Id)
 			.Skip((page - 1) * pageSize)
 			.Take(pageSize)
-			.Select(a => new AuditLogResponse
+			.Select(a => new
 			{
-				Id = a.Id,
-				ActorUserId = a.ActorUserId,
-				TransactionId = a.TransactionId,
-				Action = a.Action,
-				EntityType = a.EntityType,
-				EntityId = a.EntityId,
-				Outcome = a.Outcome,
-				Description = a.Description,
-				CorrelationId = a.CorrelationId,
-				CreatedAtUtc = a.CreatedAtUtc
+				a.Id,
+				a.ActorUserId,
+				a.Action,
+				a.EntityType,
+				a.EntityId,
+				a.Outcome,
+				a.Description,
+				a.CorrelationId,
+				a.CreatedAtUtc
 			})
 			.ToListAsync(ct);
+
+		long[] actorIds = rows.Where(r => r.ActorUserId != null).Select(r => r.ActorUserId!.Value).Distinct().ToArray();
+		Dictionary<long, string?> emails = await db.Users.AsNoTracking()
+			.Where(u => actorIds.Contains(u.Id))
+			.ToDictionaryAsync(u => u.Id, u => u.Email, ct);
+
+		List<AuditLogResponse> items = rows.Select(r => new AuditLogResponse
+		{
+			Id = r.Id,
+			ActorEmail = r.ActorUserId is long id && emails.TryGetValue(id, out string? email) ? email : null,
+			Action = r.Action,
+			EntityType = r.EntityType,
+			EntityId = r.EntityId,
+			Outcome = r.Outcome,
+			Description = r.Description,
+			CorrelationId = r.CorrelationId,
+			CreatedAtUtc = r.CreatedAtUtc
+		}).ToList();
 
 		return new PagedResponse<AuditLogResponse>
 		{

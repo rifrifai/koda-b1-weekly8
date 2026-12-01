@@ -10,6 +10,8 @@ public interface IUnitOfWorkTransaction : IAsyncDisposable
 public interface IUnitOfWork
 {
 	Task<IUnitOfWorkTransaction> BeginTransactionAsync(CancellationToken ct);
+	Task<T> ExecuteInTransactionAsync<T>(Func<CancellationToken, Task<T>> operation, CancellationToken ct);
+	Task ExecuteInTransactionAsync(Func<CancellationToken, Task> operation, CancellationToken ct);
 	Task SaveChangesAsync(CancellationToken ct);
 	void ClearTracking();
 }

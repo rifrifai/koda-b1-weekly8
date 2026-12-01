@@ -1,8 +1,12 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
+using System.Text.Json;
 using System.Threading.RateLimiting;
 using KodaEWallet.Api.Extensions;
+using KodaEWallet.Api.Health;
 using KodaEWallet.Api.Middlewares;
+using KodaEWallet.Api.Observability;
+using KodaEWallet.Application.Abstractions;
 using KodaEWallet.Application.Security;
 using KodaEWallet.Application.Services;
 using KodaEWallet.Domain.Constants;
@@ -11,8 +15,10 @@ using KodaEWallet.Infrastructure.Identity;
 using KodaEWallet.Infrastructure.Persistence;
 using KodaEWallet.Infrastructure.Seeding;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.IdentityModel.Tokens;
 using Scalar.AspNetCore;
 
@@ -24,11 +30,16 @@ builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 builder.Services.AddProblemDetails();
 builder.Services.AddDataProtection();
 
+builder.Services.AddScoped<ICorrelationContext, CorrelationContext>();
 builder.Services.AddInfrastructure(builder.Configuration);
 
 builder.Services.AddScoped<IWalletService, WalletService>();
 builder.Services.AddScoped<IPaymentMethodService, PaymentMethodService>();
 builder.Services.AddScoped<IAuditService, AuditService>();
+
+builder.Services.AddHealthChecks()
+	.AddCheck<DatabaseHealthCheck>("database", failureStatus: HealthStatus.Unhealthy, tags: ["ready", "db"])
+	.AddCheck<RedisHealthCheck>("redis", failureStatus: HealthStatus.Degraded, tags: ["ready", "cache"]);
 
 var jwtOption = builder.Configuration.GetSection(JwtOptions.SectionName).Get<JwtOptions>()
 	?? throw new InvalidOperationException("Konfigurasi JWT belum tersedia");
@@ -51,7 +62,11 @@ if (signingKeyBytes.Length < 32) throw new InvalidOperationException("Jwt signin
 var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
 builder.Services.AddCors(options =>
 {
-	options.AddPolicy("ReactClient", policy => policy.WithOrigins(allowedOrigins).AllowAnyHeader().AllowAnyMethod());
+	options.AddPolicy("ReactClient", policy => 
+									policy.WithOrigins(allowedOrigins)
+											.AllowAnyHeader()
+											.AllowAnyMethod()
+											.WithExposedHeaders(CorrelationIdMiddleware.HeaderName, "X-Idempotent-Replayed"));
 });
 
 static RateLimitPartition<string> PerIp(HttpContext context, string name, int limit, TimeSpan window) =>
@@ -124,7 +139,24 @@ builder.Services.AddAuthorizationBuilder()
 
 var app = builder.Build();
 
-if (app.Environment.IsDevelopment() || app.Environment.IsEnvironment("Testing"))
+if (app.Environment.IsEnvironment("Testing"))
+{
+	using (IServiceScope scope = app.Services.CreateScope())
+	{
+		var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+		if (db.Database.IsRelational() && db.Database.ProviderName?.Contains("Sqlite", StringComparison.OrdinalIgnoreCase) == true)
+		{
+			await db.Database.EnsureCreatedAsync();
+		}
+		else
+		{
+			await db.Database.MigrateAsync();
+		}
+	}
+	await DbSeeder.SeedRolesAsync(app.Services);
+	await DbSeeder.SeedDevelopmentDataAsync(app.Services, app.Configuration);
+}
+else if (app.Environment.IsDevelopment())
 {
 	using (IServiceScope scope = app.Services.CreateScope())
 	{
@@ -132,12 +164,12 @@ if (app.Environment.IsDevelopment() || app.Environment.IsEnvironment("Testing"))
 	}
 	await DbSeeder.SeedRolesAsync(app.Services);
 	await DbSeeder.SeedDevelopmentDataAsync(app.Services, app.Configuration);
-}
-else
+} else
 {
 	await DbSeeder.SeedRolesAsync(app.Services);
 }
 
+app.UseMiddleware<CorrelationIdMiddleware>();
 app.UseExceptionHandler();
 
 if (app.Environment.IsDevelopment())
@@ -145,15 +177,48 @@ if (app.Environment.IsDevelopment())
 	app.MapOpenApi();
 	app.MapScalarApiReference(options => options.Title = "KodaEWallet API");
 }
-else
+else if (!app.Environment.IsEnvironment("Testing"))
 {
 	app.UseHttpsRedirection();
 }
+
 
 app.UseCors("ReactClient");
 app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
+
+app.MapHealthChecks("/health", new HealthCheckOptions
+{
+	ResultStatusCodes =
+	{
+		[HealthStatus.Healthy] = StatusCodes.Status200OK,
+		[HealthStatus.Degraded] = StatusCodes.Status200OK,
+		[HealthStatus.Unhealthy] = StatusCodes.Status503ServiceUnavailable
+	},
+	ResponseWriter = async (context, report) =>
+	{
+		context.Response.ContentType = "application/json; charset=utf-8";
+		var payload = new
+		{
+			status = report.Status.ToString(),
+			correlationId = context.Items[CorrelationIdMiddleware.ItemKey]?.ToString(),
+			totalDurationMs = Math.Round(report.TotalDuration.TotalMilliseconds, 2),
+			checks = report.Entries.ToDictionary(
+				e => e.Key,
+				e => new
+				{
+					status = e.Value.Status.ToString(),
+					description = e.Value.Description,
+					durationMs = Math.Round(e.Value.Duration.TotalMilliseconds, 2)
+				})
+		};
+		await context.Response.WriteAsync(JsonSerializer.Serialize(payload, new JsonSerializerOptions(JsonSerializerDefaults.Web)));
+	}
+});
+
 app.MapControllers();
 
 app.Run();
+
+public partial class Program { }

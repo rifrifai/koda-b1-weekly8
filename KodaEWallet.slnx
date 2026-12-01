@@ -5,4 +5,8 @@
     <Project Path="src/KodaEWallet.Domain/KodaEWallet.Domain.csproj" />
     <Project Path="src/KodaEWallet.Infrastructure/KodaEWallet.Infrastructure.csproj" />
   </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/KodaEWallet.IntegrationTests/KodaEWallet.IntegrationTests.csproj" />
+    <Project Path="tests/KodaEWallet.UnitTests/KodaEWallet.UnitTests.csproj" />
+  </Folder>
 </Solution>

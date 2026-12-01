@@ -1,4 +1,5 @@
 using System;
+using KodaEWallet.Application.Abstractions;
 using KodaEWallet.Application.DTOs.Auth;
 using KodaEWallet.Application.DTOs.Users;
 using KodaEWallet.Application.Exceptions;
@@ -19,6 +20,7 @@ public sealed class IdentityAuthService(
 	IWalletRepository wallets,
 	IJwtTokenService tokens,
 	IUnitOfWork uow,
+	ICacheService cache,
 	IConfiguration config,
 	ILogger<IdentityAuthService> logger) : IAuthService
 {
@@ -28,15 +30,19 @@ public sealed class IdentityAuthService(
 		if (await users.PhoneExistsAsync(phone, 0, ct))
 			throw new ConflictException("Nomor telepon sudah digunakan");
 
-		await using var tx = await uow.BeginTransactionAsync(ct);
+		AppUser user = await uow.ExecuteInTransactionAsync(async token =>
+		{
+			var created = AppUser.Create(request.FullName.Trim(), request.UserName.Trim(), request.Email.Trim(), phone);
+			(await userManager.CreateAsync(created, request.Password)).ThrowIfFailed();
+			(await userManager.AddToRoleAsync(created, AppRoles.Customer)).ThrowIfFailed();
 
-		var user = AppUser.Create(request.FullName.Trim(), request.UserName.Trim(), request.Email.Trim(), phone);
-		(await userManager.CreateAsync(user, request.Password)).ThrowIfFailed();
-		(await userManager.AddToRoleAsync(user, AppRoles.Customer)).ThrowIfFailed();
+			wallets.Add(Wallet.Create(created.Id, $"WAL{created.Id:D3}"));
+			await uow.SaveChangesAsync(token);
+			return created;
+		}, ct);
 
-		wallets.Add(Wallet.Create(user.Id, $"WAL{user.Id:D3}"));
-		await uow.SaveChangesAsync(ct);
-		await tx.CommitAsync(ct);
+		await cache.RemoveAsync(IdentityUserService.AdminSummaryCacheKey, ct);
+		logger.LogInformation("Registrasi pengguna baru berhasil: UserId={UserId}, UserName={UserName}", user.Id, user.UserName);
 
 		return user.ToResponse();
 	}
@@ -49,13 +55,22 @@ public sealed class IdentityAuthService(
 			: await userManager.FindByNameAsync(identifier);
 
 		if (user is null || !await userManager.CheckPasswordAsync(user, request.Password))
+		{
+			logger.LogWarning("Percobaan login gagal untuk identifier {Identifier}", identifier);
 			throw new UnauthorizedException("Email/username atau password salah");
+		}
+
 		if (user.Status != UserStatus.Active)
+		{
+			logger.LogWarning("Login ditolak karena akun suspended: UserId={UserId}", user.Id);
 			throw new ForbiddenException("Akun Anda ditangguhkan. Hubungi admin");
+		}
 
 		string role = (await userManager.GetRolesAsync(user)).FirstOrDefault() ?? AppRoles.Customer;
 		MeResponse me = user.ToMe(role);
 		var token = tokens.IssueAccessToken(me);
+
+		logger.LogInformation("Login berhasil: UserId={UserId}, Role={Role}", user.Id, role);
 
 		return new AuthResponse
 		{
@@ -73,7 +88,7 @@ public sealed class IdentityAuthService(
 		if (user is not null && user.Status == UserStatus.Active)
 		{
 			token = await userManager.GeneratePasswordResetTokenAsync(user);
-			logger.LogInformation("Token reset password dibuat untuk user {UserId} (email belum terhubung)", user.Id);
+			logger.LogInformation("Token reset password dibuat untuk user {UserId}", user.Id);
 		}
 
 		bool expose = config["Auth:ExposeResetToken"] == "true";
@@ -90,6 +105,7 @@ public sealed class IdentityAuthService(
 			?? throw new BadRequestException("Email atau token tidak valid");
 
 		(await userManager.ResetPasswordAsync(user, request.Token, request.NewPassword)).ThrowIfFailed();
+		logger.LogInformation("Reset password berhasil untuk UserId={UserId}", user.Id);
 	}
 
 	public async Task ChangePasswordAsync(long userId, ChangePasswordRequest request, CancellationToken ct)
@@ -98,5 +114,6 @@ public sealed class IdentityAuthService(
 			?? throw new NotFoundException("User tidak ditemukan");
 
 		(await userManager.ChangePasswordAsync(user, request.CurrentPassword, request.NewPassword)).ThrowIfFailed();
+		logger.LogInformation("Perubahan password berhasil untuk UserId={UserId}", userId);
 	}
 }

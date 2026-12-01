@@ -6,6 +6,8 @@ public class AuditLogResponse
 {
 	public long Id { get; init; }
 	public long? ActorUserId { get; init; }
+	public string? ActorEmail { get; init; }
+
 	public long? TransactionId { get; init; }
 	public string Action { get; init; } = "";
 	public string EntityType { get; init; } = "";

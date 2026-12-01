@@ -1,4 +1,5 @@
 using System;
+using KodaEWallet.Application.Common;
 using KodaEWallet.Application.DTOs;
 using KodaEWallet.Application.DTOs.Mutations;
 using KodaEWallet.Application.DTOs.Payments;
@@ -10,11 +11,11 @@ namespace KodaEWallet.Application.Services;
 
 public interface IWalletService
 {
-	Task<WalletResponse> GetWalletAsync(long userId, CancellationToken ct);
-	Task<TopUpResponse> RequestTopUpAsync(long userId, CreateTopUpRequest request, CancellationToken ct);
-	Task<TopUpConfirmResponse> ConfirmTopUpAsync(long userId, long topUpRequestId, int delayMs, CancellationToken ct);
-	Task<TransferResponse> TransferAsync(long senderUserId, TransferRequest request, CancellationToken ct);
-	Task<PagedResponse<TransactionResponse>> GetTransactionsAsync(long userId, HistoryQuery query, CancellationToken ct);
-	Task<RecipientResponse> FindRecipientAsync(string query, CancellationToken ct);
-	Task<PagedResponse<MutationResponse>> GetMutationsAsync(long userId, HistoryQuery query, CancellationToken ct);
+	Task<Result<WalletResponse>> GetWalletAsync(long userId, CancellationToken ct);
+	Task<Result<TopUpResponse>> RequestTopUpAsync(long userId, CreateTopUpRequest request, CancellationToken ct);
+	Task<Result<TopUpConfirmResponse>> ConfirmTopUpAsync(long userId, long topUpRequestId, int delayMs, CancellationToken ct);
+	Task<Result<TransferResponse>> TransferAsync(long senderUserId, TransferRequest request, CancellationToken ct);
+	Task<Result<PagedResponse<TransactionResponse>>> GetTransactionsAsync(long userId, HistoryQuery query, CancellationToken ct);
+	Task<Result<RecipientResponse>> FindRecipientAsync(string query, CancellationToken ct);
+	Task<Result<PagedResponse<MutationResponse>>> GetMutationsAsync(long userId, HistoryQuery query, CancellationToken ct);
 }

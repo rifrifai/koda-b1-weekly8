@@ -16,6 +16,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
 	public DbSet<PaymentMethod> PaymentMethods => Set<PaymentMethod>();
 	public DbSet<TopUpRequest> TopUpRequests => Set<TopUpRequest>();
 	public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+	public DbSet<IdempotencyRecord> IdempotencyRecords => Set<IdempotencyRecord>();
 
 	protected override void OnModelCreating(ModelBuilder modelBuilder)
 	{
