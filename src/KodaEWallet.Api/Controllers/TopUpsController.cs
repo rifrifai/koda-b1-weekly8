@@ -1,6 +1,7 @@
 using System;
 using System.ComponentModel.DataAnnotations;
 using KodaEWallet.Api.Extensions;
+using KodaEWallet.Api.Filters;
 using KodaEWallet.Application.DTOs.TopUps;
 using KodaEWallet.Application.Security;
 using KodaEWallet.Application.Services;
@@ -16,6 +17,7 @@ namespace KodaEWallet.Api.Controllers;
 public class TopUpsController(IWalletService service, IWebHostEnvironment env) : ControllerBase
 {
 	[HttpPost("{id:long}/confirm")]
+	[Idempotent]
 	[ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
 	[ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
 	public async Task<ActionResult<TopUpConfirmResponse>> Confirm(long id, CancellationToken ct, [FromQuery, Range(0, 15000)] int delayMs = 0)
@@ -24,6 +26,7 @@ public class TopUpsController(IWalletService service, IWebHostEnvironment env) :
 		{
 			return NotFound();
 		}
-		return Ok(await service.ConfirmTopUpAsync(User.GetUserId(), id, delayMs, ct));
+		return (await service.ConfirmTopUpAsync(User.GetUserId(), id, delayMs, ct)).ToActionResult(this);
 	}
 }
+

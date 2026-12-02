@@ -1,6 +1,7 @@
 using System;
 using System.ComponentModel.DataAnnotations;
 using KodaEWallet.Api.Extensions;
+using KodaEWallet.Api.Filters;
 using KodaEWallet.Application.DTOs;
 using KodaEWallet.Application.DTOs.Mutations;
 using KodaEWallet.Application.DTOs.TopUps;
@@ -23,16 +24,18 @@ public class WalletsController(IWalletService service) : ControllerBase
 	[ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
 	public async Task<ActionResult<WalletResponse>> GetMyWallet(CancellationToken ct)
 	{
-		return Ok(await service.GetWalletAsync(User.GetUserId(), ct));
+		return (await service.GetWalletAsync(User.GetUserId(), ct)).ToActionResult(this);
 	}
 
 	[HttpPost("me/topups")]
+	[Idempotent]
 	[EnableRateLimiting("wallet-transactions")]
 	[ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
 	[ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+	[ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
 	public async Task<ActionResult<TopUpResponse>> RequestTopUp(CreateTopUpRequest request, CancellationToken ct)
 	{
-		return Ok(await service.RequestTopUpAsync(User.GetUserId(), request, ct));
+		return (await service.RequestTopUpAsync(User.GetUserId(), request, ct)).ToActionResult(this);
 	}
 
 	[HttpGet("recipient")]
@@ -40,20 +43,20 @@ public class WalletsController(IWalletService service) : ControllerBase
 	public async Task<ActionResult<RecipientResponse>> FindRecipient(
 		[FromQuery, Required, StringLength(50)] string query, CancellationToken ct)
 	{
-		return Ok(await service.FindRecipientAsync(query, ct));
+		return (await service.FindRecipientAsync(query, ct)).ToActionResult(this);
 	}
 
 	[HttpGet("me/transactions")]
 	public async Task<ActionResult<PagedResponse<TransactionResponse>>> GetTransactions(
 		[FromQuery] HistoryQuery query, CancellationToken ct)
 	{
-		return Ok(await service.GetTransactionsAsync(User.GetUserId(), query, ct));
+		return (await service.GetTransactionsAsync(User.GetUserId(), query, ct)).ToActionResult(this);
 	}
 
 	[HttpGet("me/mutations")]
 	public async Task<ActionResult<PagedResponse<MutationResponse>>> GetMutations(
 		[FromQuery] HistoryQuery query, CancellationToken ct)
 	{
-		return Ok(await service.GetMutationsAsync(User.GetUserId(), query, ct));
+		return (await service.GetMutationsAsync(User.GetUserId(), query, ct)).ToActionResult(this);
 	}
 }

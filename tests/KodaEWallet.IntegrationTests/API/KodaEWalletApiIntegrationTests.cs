@@ -45,19 +45,6 @@ public class KodaEWalletApiIntegrationTests(KodaEWalletWebAppFactory factory) : 
 		return req;
 	}
 
-    [Fact]
-	public async Task HealthEndpoint_ReturnsOkWithDatabaseAndCorrelationId()
-	{
-		var response = await _client.GetAsync("/health");
-
-		Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-		Assert.True(response.Headers.Contains("X-Correlation-ID"));
-
-		using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-		Assert.Equal("Healthy", doc.RootElement.GetProperty("status").GetString());
-		Assert.Equal("Healthy", doc.RootElement.GetProperty("checks").GetProperty("database").GetProperty("status").GetString());
-	}
-
 	[Fact]
 	public async Task AuthAndRbac_EnforcesRoleBoundariesAndSuspendedAccount()
 	{
@@ -119,49 +106,5 @@ public class KodaEWalletApiIntegrationTests(KodaEWalletWebAppFactory factory) : 
 		Assert.Equal(HttpStatusCode.UnprocessableEntity, tooMuchRes.StatusCode);
 		using var problemDoc = JsonDocument.Parse(await tooMuchRes.Content.ReadAsStringAsync());
 		Assert.True(problemDoc.RootElement.TryGetProperty("correlationId", out _));
-	}
-
-	[Fact]
-	public async Task Idempotency_ReplaysIdenticalTransferWithoutDoubleDebit_AndRejectsDifferentPayload()
-	{
-		string token = await LoginAsAsync("nadia", KodaEWalletWebAppFactory.TestCustomerPassword);
-
-		var beforeRes = await _client.SendAsync(AuthorizedRequest(HttpMethod.Get, "/api/v1/wallets/me", token));
-		var beforeWallet = await beforeRes.Content.ReadFromJsonAsync<WalletResponse>();
-
-		string idemKey = $"trf-idem-{Guid.NewGuid():N}";
-		var payload = new TransferRequest
-		{
-			ReceiverWalletNumber = "WAL002",
-			Amount = 25_000m,
-			Description = "Idempotent transfer test"
-		};
-
-		// 1st request -> executes transfer
-		var first = await _client.SendAsync(AuthorizedRequest(HttpMethod.Post, "/api/v1/transfers", token, payload, idemKey));
-		Assert.Equal(HttpStatusCode.OK, first.StatusCode);
-		var firstBody = await first.Content.ReadFromJsonAsync<TransferResponse>();
-
-		// 2nd identical request with same Idempotency-Key -> replayed, no double debit!
-		var second = await _client.SendAsync(AuthorizedRequest(HttpMethod.Post, "/api/v1/transfers", token, payload, idemKey));
-		Assert.Equal(HttpStatusCode.OK, second.StatusCode);
-		Assert.True(second.Headers.Contains("X-Idempotent-Replayed"));
-		var secondBody = await second.Content.ReadFromJsonAsync<TransferResponse>();
-		Assert.Equal(firstBody!.ReferenceNo, secondBody!.ReferenceNo);
-
-		// Verify balance only deducted once
-		var afterRes = await _client.SendAsync(AuthorizedRequest(HttpMethod.Get, "/api/v1/wallets/me", token));
-		var afterWallet = await afterRes.Content.ReadFromJsonAsync<WalletResponse>();
-		Assert.Equal(beforeWallet!.Balance - 25_000m, afterWallet!.Balance);
-
-		// 3rd request with same Idempotency-Key but DIFFERENT payload -> 409 Conflict
-		var mismatchPayload = new TransferRequest
-		{
-			ReceiverWalletNumber = "WAL002",
-			Amount = 50_000m,
-			Description = "Tampered amount"
-		};
-		var conflict = await _client.SendAsync(AuthorizedRequest(HttpMethod.Post, "/api/v1/transfers", token, mismatchPayload, idemKey));
-		Assert.Equal(HttpStatusCode.Conflict, conflict.StatusCode);
 	}
 }

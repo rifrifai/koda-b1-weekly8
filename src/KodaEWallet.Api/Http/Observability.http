@@ -1,0 +1,16 @@
+@host = http://localhost:5129
+@api = {{host}}/api/v1
+
+### health check
+GET {{host}}/health
+
+### header X-Correlation-ID
+GET {{host}}/health
+
+### custom X-Correlation-ID
+GET {{host}}/health
+X-Correlation-ID: trace-manual-weekly8
+
+### 404
+GET {{api}}/endpoint-tidak-ada
+X-Correlation-ID: corr-err-404

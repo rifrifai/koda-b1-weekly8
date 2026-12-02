@@ -1,5 +1,6 @@
 using System;
 using KodaEWallet.Api.Extensions;
+using KodaEWallet.Api.Filters;
 using KodaEWallet.Application.DTOs.Payments;
 using KodaEWallet.Application.Security;
 using KodaEWallet.Application.Services;
@@ -16,12 +17,13 @@ namespace KodaEWallet.Api.Controllers;
 public class TransfersController(IWalletService service) : ControllerBase
 {
 	[HttpPost]
+	[Idempotent]
 	[ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
 	[ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
 	[ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
 	[ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status422UnprocessableEntity)]
 	public async Task<ActionResult<TransferResponse>> Transfer(TransferRequest request, CancellationToken ct)
 	{
-		return Ok(await service.TransferAsync(User.GetUserId(), request, ct));
+		return (await service.TransferAsync(User.GetUserId(), request, ct)).ToActionResult(this);
 	}
 }

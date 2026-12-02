@@ -17,20 +17,20 @@ public class UsersController(IUserService service) : ControllerBase
 	[HttpGet]
 	public async Task<ActionResult<PagedResponse<UserResponse>>> Search([FromQuery] UserListQuery query, CancellationToken ct)
 	{
-		return Ok(await service.SearchAsync(query, ct));
+		return (await service.SearchAsync(query, ct)).ToActionResult(this);
 	}
 
 	[HttpGet("summary")]
 	public async Task<ActionResult<AdminSummaryResponse>> Summary(CancellationToken ct)
 	{
-		return Ok(await service.GetSummaryAsync(ct));
+		return (await service.GetSummaryAsync(ct)).ToActionResult(this);
 	}
 
 	[HttpGet("{id:long}")]
 	[ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
 	public async Task<ActionResult<UserDetailResponse>> GetById(long id, CancellationToken ct)
 	{
-		return Ok(await service.GetDetailAsync(id, ct));
+		return (await service.GetDetailAsync(id, ct)).ToActionResult(this);
 	}
 
 	[HttpPut("{id:long}/status")]
@@ -38,6 +38,6 @@ public class UsersController(IUserService service) : ControllerBase
 	[ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
 	public async Task<ActionResult<UserDetailResponse>> UpdateStatus(long id, UpdateUserStatusRequest request, CancellationToken ct)
 	{
-		return Ok(await service.UpdateStatusAsync(User.GetUserId(), id, request, ct));
+		return (await service.UpdateStatusAsync(User.GetUserId(), id, request, ct)).ToActionResult(this);
 	}
 }

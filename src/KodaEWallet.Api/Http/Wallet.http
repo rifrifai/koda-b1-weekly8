@@ -1,75 +1,169 @@
 @host = http://localhost:5129
 @api = {{host}}/api/v1
 
+### Kunci Idempotency statis untuk pengujian retry.
+@topupIdemKey = 11111111-1111-4111-8111-111111111101
+@confirmIdemKey = 22222222-2222-4222-8222-222222222202
+@transferIdemKey = 33333333-3333-4333-8333-333333333303
+
 # @name login
 POST {{api}}/auth/login
 Content-Type: application/json
+X-Correlation-ID: corr-cust-login-001
 
-{ "identifier": "hendra", "password": "{{$dotenv CUSTOMER_PASSWORD}}" }
+# { "identifier": "nadia", "password": "Customer12345#" }
+{ "identifier": "nadia", "password": "PasswordBaru123" }
+
 
 ###
 @token = {{login.response.body.accessToken}}
 
 ### Tanpa token -> 401
 GET {{api}}/wallets/me
+X-Correlation-ID: corr-cust-wallet-401
 
-### Wallet sendiri
+### Wallet profile (Cache Miss)
 GET {{api}}/wallets/me
 Authorization: Bearer {{token}}
+X-Correlation-ID: corr-cust-wallet-miss
+
+### Wallet profile (Cache Hit)
+GET {{api}}/wallets/me
+Authorization: Bearer {{token}}
+X-Correlation-ID: corr-cust-wallet-hit
 
 ### Profil
 GET {{api}}/profile
 Authorization: Bearer {{token}}
+X-Correlation-ID: corr-cust-profile-001
 
 ### Ubah password
 POST {{api}}/auth/change-password
 Authorization: Bearer {{token}}
 Content-Type: application/json
+X-Correlation-ID: corr-cust-changepw-001
 
-{ "currentPassword": "{{$dotenv CUSTOMER_PASSWORD}}", "newPassword": "PasswordBaru123" }
+{ "currentPassword": "Customer12345#", "newPassword": "PasswordBaru123" }
 
-### payment method
+### Payment method
 GET {{api}}/payment-methods
 Authorization: Bearer {{token}}
+X-Correlation-ID: corr-cust-pm-001
 
-### topup req -> PENDING
+### IDEMPOTENCY: TOP-UP FLOW
+
+### 1. Create Top-Up (Eksekusi pertama -> 201 Created, status PENDING)
+# @name createTopUp
 POST {{api}}/wallets/me/topups
 Authorization: Bearer {{token}}
 Content-Type: application/json
+Idempotency-Key: {{topupIdemKey}}
+X-Correlation-ID: corr-topup-create-001
 
 { "amount": 100000, "paymentMethodCode": "QRIS", "description": "Top up melalui QRIS" }
 
-### confirm, id topup
-POST {{api}}/topups/25/confirm
+### Ambil ID topup
+@topupId = {{createTopUp.response.body.id}}
+
+### 2. Retry Create Top-Up (Key & payload sama -> response identik, tidak buat record baru)
+POST {{api}}/wallets/me/topups
 Authorization: Bearer {{token}}
+Content-Type: application/json
+Idempotency-Key: {{topupIdemKey}}
+X-Correlation-ID: corr-topup-create-retry
+
+{ "amount": 100000, "paymentMethodCode": "QRIS", "description": "Top up melalui QRIS" }
+
+### 3. Negative Idempotency Create Top-Up (Key sama, amount berbeda -> 400 / 409 / 422)
+POST {{api}}/wallets/me/topups
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Idempotency-Key: {{topupIdemKey}}
+X-Correlation-ID: corr-topup-create-conflict
+
+{ "amount": 500000, "paymentMethodCode": "QRIS", "description": "Ubah nominal dengan key sama" }
+
+### 4. Confirm Top-Up (Eksekusi pertama -> saldo bertambah & cache wallet ter-invalidate)
+POST {{api}}/topups/{{topupId}}/confirm
+Authorization: Bearer {{token}}
+Idempotency-Key: {{confirmIdemKey}}
+X-Correlation-ID: corr-topup-confirm-001
+
+### 5. Retry Confirm Top-Up (Key sama -> saldo TIDAK bertambah dua kali)
+POST {{api}}/topups/6/confirm
+Authorization: Bearer {{token}}
+Idempotency-Key: {{confirmIdemKey}}
+X-Correlation-ID: corr-topup-confirm-retry
+
+### IDEMPOTENCY & RESULT PATTERN: TRANSFER FLOW
 
 ### Cari penerima
 GET {{api}}/wallets/recipient?query=bima
 Authorization: Bearer {{token}}
+X-Correlation-ID: corr-cust-recipient-001
 
-### Transfer (id 2 = nadia, 3 = bima: WAL003). sender = pemilik token, no senderUserId in body
+### 1. Transfer (id 2 = nadia, 3 = bima: WAL003) -> Eksekusi pertama
 POST {{api}}/transfers
 Authorization: Bearer {{token}}
 Content-Type: application/json
+Idempotency-Key: {{transferIdemKey}}
+X-Correlation-ID: corr-transfer-001
 
 { "receiverWalletNumber": "WAL003", "amount": 25000, "description": "Uji transfer" }
+
+### 2. Retry Transfer (Key & payload sama -> response identik, saldo tidak terpotong ganda)
+POST {{api}}/transfers
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Idempotency-Key: {{transferIdemKey}}
+X-Correlation-ID: corr-transfer-retry
+
+{ "receiverWalletNumber": "WAL003", "amount": 25000, "description": "Uji transfer" }
+
+### 3. Negative Idempotency Transfer (Key sama, nominal berbeda -> 400 / 409 / 422)
+POST {{api}}/transfers
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Idempotency-Key: {{transferIdemKey}}
+X-Correlation-ID: corr-transfer-conflict
+
+{ "receiverWalletNumber": "WAL003", "amount": 90000, "description": "Ubah nominal dengan key sama" }
+
+### 4. Business Failure / Result Pattern (Saldo tidak mencukupi -> 400 / 422)
+POST {{api}}/transfers
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Idempotency-Key: {{$guid}}
+X-Correlation-ID: corr-transfer-insufficient
+
+{ "receiverWalletNumber": "WAL003", "amount": 999999999, "description": "Uji saldo tidak cukup" }
+
+### Cek saldo terbaru setelah topup & transfer (memastikan cache Redis lama terhapus)
+GET {{api}}/wallets/me
+Authorization: Bearer {{token}}
+X-Correlation-ID: corr-cust-wallet-after-tx
 
 ### history me
 GET {{api}}/wallets/me/transactions?page=1&pageSize=5
 Authorization: Bearer {{token}}
+X-Correlation-ID: corr-cust-tx-history
 
 ### mutations me
 GET {{api}}/wallets/me/mutations
 Authorization: Bearer {{token}}
+X-Correlation-ID: corr-cust-mutations
 
 ### CUSTOMER open endpoint ADMIN = 403
 GET {{api}}/users
 Authorization: Bearer {{token}}
+X-Correlation-ID: corr-cust-users-403
 
-### Uji concurrency: konfirmasi request A dengan jeda 10 detik, lalu cepat konfirmasi top up B -> A mendapat 409
-POST {{api}}/topups/23/confirm?delayMs=10000
+### Concurrency
+POST {{api}}/topups/6/confirm?delayMs=10000
 Authorization: Bearer {{token}}
+X-Correlation-ID: corr-concurrency-a
 
-### Request B: konfirmasi cepat tanpa jeda pada ID yang sama (14)
-POST {{api}}/topups/23/confirm
+### Concurrency
+POST {{api}}/topups/6/confirm
 Authorization: Bearer {{token}}
+X-Correlation-ID: corr-concurrency-b

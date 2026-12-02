@@ -4,8 +4,9 @@
 # @name login
 POST {{api}}/auth/login
 Content-Type: application/json
+X-Correlation-ID: corr-admin-login-001
 
-{ "identifier": "admin@kodawallet.com", "password": "{{$dotenv ADMIN_PASSWORD}}" }
+{ "identifier": "admin@kodawallet.com", "password": "Admin12345#" }
 
 ###
 @token = {{login.response.body.accessToken}}
@@ -15,29 +16,36 @@ Content-Type: application/json
 ### Summary
 GET {{api}}/users/summary
 Authorization: Bearer {{token}}
+X-Correlation-ID: corr-admin-summary-001
 
 ### List users (search, filter, pagination)
 GET {{api}}/users?search=na&status=ACTIVE&page=1&pageSize=10
 Authorization: Bearer {{token}}
+X-Correlation-ID: corr-admin-users-list-001
 
 ### Detail user
 GET {{api}}/users/3
 Authorization: Bearer {{token}}
+X-Correlation-ID: corr-admin-user-detail-001
 
-### (recorded in AuditLogs). SUSPENDED/ ACTIVE.
+### Update user status (recorded in AuditLogs dengan CorrelationId di bawah). SUSPENDED / ACTIVE.
 PUT {{api}}/users/3/status
 Authorization: Bearer {{token}}
 Content-Type: application/json
+X-Correlation-ID: corr-admin-update-status-001
 
 { "status": "ACTIVE" }
 
-### show audit log
-GET {{api}}/audit-logs
+### Show audit log (cek apakah CorrelationId "corr-admin-update-status-001" tercatat)
+GET {{api}}/audit-logs?page=1&pageSize=10
 Authorization: Bearer {{token}}
+X-Correlation-ID: corr-admin-audit-001
 
-### ADMIN -> wallet / transfer -> 403
+### ADMIN -> wallet / transfer -> 403 (RBAC)
 POST {{api}}/transfers
 Authorization: Bearer {{token}}
 Content-Type: application/json
+Idempotency-Key: {{$guid}}
+X-Correlation-ID: corr-admin-transfer-403
 
 { "receiverWalletNumber": "WAL003", "amount": 1000 }

@@ -4,6 +4,7 @@
 ### register (role -> CUSTOMER, wallet Rp0)
 POST {{api}}/auth/register
 Content-Type: application/json
+X-Correlation-ID: corr-auth-register-001
 
 {
     "fullName": "Abdurrohman Rifai",
@@ -16,18 +17,20 @@ Content-Type: application/json
 ### duplicate register -> 409
 POST {{api}}/auth/register
 Content-Type: application/json
+X-Correlation-ID: corr-auth-register-409
 
 {
-    "fullName": "Kevin Lagi",
-    "userName": "kevin",
-    "email": "kevin2@example.com",
+    "fullName": "Abdurrohman Rifai",
+    "userName": "codewithrifai",
+    "email": "rifaiabdurrohman8@gmail.com",
     "phoneNumber": "081200000012",
-    "password": "Kevin12345"
+    "password": "{{$dotenv CUSTOMER_PASSWORD}}"
 }
 
 ### register weak pswrd -> 400
 POST {{api}}/auth/register
 Content-Type: application/json
+X-Correlation-ID: corr-auth-register-400
 
 {
     "fullName": "Lemah",
@@ -40,35 +43,41 @@ Content-Type: application/json
 ### login
 POST {{api}}/auth/login
 Content-Type: application/json
+X-Correlation-ID: corr-auth-login-001
 
 { "identifier": "nadia", "password": "{{$dotenv CUSTOMER_PASSWORD}}" }
 
 ### wrong psswrd -> 401
 POST {{api}}/auth/login
 Content-Type: application/json
+X-Correlation-ID: corr-auth-login-401
 
 { "identifier": "nadia", "password": "SalahTotal1" }
 
 ### login as suspended (hendra) -> 403
 POST {{api}}/auth/login
 Content-Type: application/json
+X-Correlation-ID: corr-auth-login-403
 
 { "identifier": "hendra@example.com", "password": "{{$dotenv CUSTOMER_PASSWORD}}" }
 
 ### forgot password but later on prod
 # POST {{api}}/auth/forgot-password
 # Content-Type: application/json
-
+# X-Correlation-ID: corr-auth-forgot-001
+#
 # { "email": "rifaiabdurrohman8@gmail.com" }
 
 ### Reset password (isi token dari langkah sebelumnya)
 # POST {{api}}/auth/reset-password
 # Content-Type: application/json
-
+# X-Correlation-ID: corr-auth-reset-001
+#
 # { "email": "nadia@example.com", "token": "TOKEN_DARI_FORGOT", "newPassword": "PasswordBaru123" }
 
 ### Rate limit: jalankan 11x cepat -> request ke-11 mendapat 429
 POST {{api}}/auth/login
 Content-Type: application/json
+X-Correlation-ID: corr-auth-ratelimit
 
 { "identifier": "nadia", "password": "SalahTotal1" }
